@@ -6,9 +6,13 @@ run-name: Debug companion APK (${{ github.ref_name }})
 # runner's own key, never to publish. It mirrors the companion job of
 # .github/workflows/release.yml, without the release key and without the
 # tag checks, and runs the standalone package's tests first. Run by hand
-# on the branch: gh workflow run debug-companion.yml --ref <branch>.
+# on the branch, or on a push to it. (GitHub only dispatches a workflow
+# that exists on the default branch, so a branch-only workflow is run by
+# its push trigger.)
 on:
   workflow_dispatch:
+  push:
+    branches: [kit/009-agents-lan]
 
 permissions:
   contents: read
