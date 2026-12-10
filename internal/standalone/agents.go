@@ -22,8 +22,9 @@ import (
 
 // Agents on this phone (docs/notes/standalone-phone.md, "Agents on this
 // phone"): while the person has them on, the core serves its MCP tools over
-// Streamable HTTP on the phone's loopback address, for an agent that runs
-// on the phone itself, such as Claude Code in Termux. It is off by default.
+// Streamable HTTP on all of the phone's interfaces, for an agent that runs
+// on the phone itself or on another device on the same network, such as
+// Claude Code in Termux. It is off by default.
 // The endpoint is desktop Pinky's (mcp.HTTP, docs/mcp.md "Over HTTP"):
 // every request needs the token as a bearer token, each agent's first
 // connection waits for the person's yes on the approval card, and the
@@ -37,8 +38,8 @@ import (
 // State.Remote which agent's task runs, for the pill's Stop.
 
 // DefaultAgentsAddr is where agents on the phone connect: desktop Pinky's
-// port, on the loopback address only.
-const DefaultAgentsAddr = "127.0.0.1:7465"
+// port, on all of the phone's interfaces.
+const DefaultAgentsAddr = "0.0.0.0:7465"
 
 // AgentsState is the endpoint for agents on the phone, for Settings.
 type AgentsState struct {
@@ -82,9 +83,6 @@ type localAgents struct {
 func newLocalAgents(c *Core, dataDir, addr string) (*localAgents, error) {
 	if addr == "" {
 		addr = DefaultAgentsAddr
-	}
-	if !loopbackAddr(addr) {
-		return nil, fmt.Errorf("standalone: agents listen on the phone's loopback address only, not %s", addr)
 	}
 	a := &localAgents{c: c, addr: addr}
 	if dataDir != "" {

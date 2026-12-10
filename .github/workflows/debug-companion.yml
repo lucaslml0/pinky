@@ -1,0 +1,84 @@
+name: Debug companion APK
+run-name: Debug companion APK (${{ github.ref_name }})
+
+# A debug build of the companion APK (Pinky for Android), for a branch:
+# the development build (app.pinky.companion.dev), signed with the
+# runner's own key, never to publish. It mirrors the companion job of
+# .github/workflows/release.yml, without the release key and without the
+# tag checks, and runs the standalone package's tests first. Run by hand
+# on the branch: gh workflow run debug-companion.yml --ref <branch>.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CGO_ENABLED: "0"
+
+jobs:
+  companion:
+    name: Companion APK (debug)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the companion's versionCode counts commits
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Test the standalone package
+        run: go test -count=1 ./internal/standalone/
+      - name: Download Gradle
+        # services.gradle.org sends the wrapper on to GitHub's release
+        # downloads, which stalled or answered 504 in Release v2026.1109.11
+        # and v2026.1109.13. When the wrapper cannot fetch its Gradle, fetch
+        # the same file through GitHub's API into the folder the wrapper
+        # keeps it in (named by the base-36 MD5 of distributionUrl); the
+        # wrapper still checks it against distributionSha256Sum.
+        working-directory: android/companion
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./gradlew --version > /dev/null && exit 0
+          url=$(sed -n 's/^distributionUrl=//p' gradle/wrapper/gradle-wrapper.properties | sed 's/\\:/:/g')
+          zip=${url##*/}
+          name=${zip%.zip}
+          version=${name#gradle-}
+          version=${version%-bin}
+          hash=$(python3 - "$url" <<'EOF'
+          import hashlib, sys
+          n = int.from_bytes(hashlib.md5(sys.argv[1].encode()).digest(), "big")
+          s = ""
+          while n:
+              n, r = divmod(n, 36)
+              s = "0123456789abcdefghijklmnopqrstuvwxyz"[r] + s
+          print(s)
+          EOF
+          )
+          dir=$HOME/.gradle/wrapper/dists/$name/$hash
+          mkdir -p "$dir"
+          for try in 1 2 3; do
+            gh release download "v$version" --repo gradle/gradle-distributions --pattern "$zip" --dir "$dir" --clobber && break
+            [ "$try" = 3 ] && exit 1
+            sleep 30
+          done
+          ./gradlew --version > /dev/null
+      - name: Build the debug APK
+        # No release key: scripts/dist.sh companion builds the development
+        # build (app.pinky.companion.dev), signed with the runner's own
+        # key. No STRICT: a debug build only warns about what a release
+        # must have.
+        run: scripts/dist.sh companion "$RUNNER_TEMP/companion"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: companion-debug
+          path: ${{ runner.temp }}/companion/pinky-android.apk
+          if-no-files-found: error
+          retention-days: 3
