@@ -74,6 +74,13 @@ jobs:
             sleep 30
           done
           ./gradlew --version > /dev/null
+      - name: Build the core
+        # The debug APK must carry Pinky's core like the release build
+        # does (companion-release runs scripts/androidcore.sh core):
+        # without lib/arm64-v8a/libpinkycore.so the app shows "this
+        # phone can't run tasks by itself" and starts no MCP listener.
+        # The runner's Android NDK builds it; setup-java set JAVA_HOME.
+        run: scripts/androidcore.sh core
       - name: Build the debug APK
         # No release key: scripts/dist.sh companion builds the development
         # build (app.pinky.companion.dev), signed with the runner's own
